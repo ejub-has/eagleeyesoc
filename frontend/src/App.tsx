@@ -1,22 +1,27 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, type FormEvent, type ReactNode } from 'react'
 import {
   Navigate,
-  NavLink,
   Outlet,
   Route,
   Routes,
+  useLocation,
   useNavigate,
   useParams,
 } from 'react-router'
 import { api, type Me } from './api/client'
-import { CasePage } from './cases/CasePage'
+import { CaseDrawer } from './cases/CaseDrawer'
+import type { CaseState } from './cases/caseNav'
 import { CasesPage } from './cases/CasesPage'
 import { ObservablePage } from './cases/ObservablePage'
 import { DashboardPage } from './DashboardPage'
 import { SearchPage } from './SearchPage'
 import { TriagePage } from './TriagePage'
 import { Settings } from './settings/Settings'
+import { Logo } from './shell/icons'
+import { NavRail } from './shell/NavRail'
+import { ThemeSwitch } from './shell/ThemeSwitch'
+import { WorkflowsPage } from './workflows/WorkflowsPage'
 
 const TENANT_KEY = 'casemgr.tenant'
 
@@ -29,6 +34,9 @@ async function fetchMe(): Promise<Me | null> {
 
 export default function App() {
   const me = useQuery({ queryKey: ['me'], queryFn: fetchMe })
+  const location = useLocation()
+  // A case opened from a page shows over it; the page stays rendered underneath.
+  const background = (location.state as CaseState | null)?.background
 
   if (me.isPending) return <Shell />
   if (me.isError) {
@@ -48,29 +56,65 @@ export default function App() {
     )
   }
   return (
-    <Routes>
-      <Route path="/t/:slug" element={<TenantLayout me={me.data} />}>
-        <Route index element={<CasesPage />} />
-        <Route path="dashboard" element={<DashboardPage />} />
-        <Route path="search" element={<SearchPage />} />
-        <Route path="triage" element={<TriagePage />} />
-        <Route path="cases/:number" element={<CasePage />} />
-        <Route path="observables/:observableId" element={<ObservablePage />} />
-        <Route path="settings" element={<Settings />} />
-      </Route>
-      <Route path="*" element={<Home me={me.data} />} />
-    </Routes>
+    <>
+      <Routes location={background ?? location}>
+        <Route path="/t/:slug" element={<TenantLayout me={me.data} overlay={!!background} />}>
+          <Route element={<CasesPage />}>
+            <Route index element={null} />
+            <Route path="cases/:number" element={<CaseDrawer />} />
+          </Route>
+          <Route path="dashboard" element={<DashboardPage />} />
+          <Route path="search" element={<SearchPage />} />
+          <Route path="triage" element={<TriagePage />} />
+          <Route path="workflows" element={<WorkflowsPage />} />
+          <Route path="observables/:observableId" element={<ObservablePage />} />
+          <Route path="settings" element={<Settings />} />
+        </Route>
+        <Route path="*" element={<Home me={me.data} />} />
+      </Routes>
+      {background && (
+        <Routes>
+          <Route path="/t/:slug" element={<TenantOverlay me={me.data} />}>
+            <Route path="cases/:number" element={<CaseDrawer />} />
+          </Route>
+        </Routes>
+      )}
+    </>
   )
 }
 
-function Shell({ actions, children }: { actions?: ReactNode; children?: ReactNode }) {
+function Shell({
+  actions,
+  rail,
+  search,
+  inert,
+  children,
+}: {
+  actions?: ReactNode
+  rail?: ReactNode
+  search?: ReactNode
+  inert?: boolean
+  children?: ReactNode
+}) {
   return (
     <div className="shell">
       <header className="shell-header">
-        <span className="brand">Eagle Eye</span>
-        <div className="shell-actions">{actions}</div>
+        <span className="brand">
+          <Logo />
+          Eagle Eye
+        </span>
+        {search}
+        <div className="shell-actions">
+          <ThemeSwitch />
+          {actions}
+        </div>
       </header>
-      <main className="shell-main">{children}</main>
+      <div className="shell-body">
+        {rail}
+        <main className="shell-main" inert={inert}>
+          {children}
+        </main>
+      </div>
     </div>
   )
 }
@@ -101,15 +145,22 @@ function UserActions({ me }: { me: Me }) {
   }
   return (
     <>
-      <span>{me.display_name}</span>
-      <button type="button" onClick={signOut}>
+      <span className="user-name">{me.display_name}</span>
+      <button type="button" className="ghost" onClick={signOut}>
         Sign out
       </button>
     </>
   )
 }
 
-function TenantLayout({ me }: { me: Me }) {
+/** Provides the tenant to a case opened over another page. */
+function TenantOverlay({ me }: { me: Me }) {
+  const { slug } = useParams()
+  const tenant = me.tenants.find((t) => t.slug === slug)
+  return tenant ? <Outlet context={tenant} /> : null
+}
+
+function TenantLayout({ me, overlay }: { me: Me; overlay: boolean }) {
   const { slug } = useParams()
   const navigate = useNavigate()
   const tenant = me.tenants.find((t) => t.slug === slug)
@@ -126,34 +177,47 @@ function TenantLayout({ me }: { me: Me }) {
   if (!tenant) return <Navigate to="/" replace />
   const isAdmin = ['config:manage', 'tokens:manage'].some((p) => tenant.permissions.includes(p))
 
-  const actions = (
+  const tenantSlug = tenant.slug
+  function quickSearch(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const q = String(new FormData(event.currentTarget).get('q')).trim()
+    if (q) navigate(`/t/${tenantSlug}/search?q=${encodeURIComponent(q)}`)
+  }
+
+  const tenantPicker = (
+    <label className="tenant-picker">
+      Tenant{' '}
+      <select value={tenant.slug} onChange={(e) => navigate(`/t/${e.target.value}`)}>
+        {me.tenants.map((t) => (
+          <option key={t.slug} value={t.slug}>
+            {t.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+  const search = (
     <>
-      <label>
-        Tenant{' '}
-        <select value={tenant.slug} onChange={(e) => navigate(`/t/${e.target.value}`)}>
-          {me.tenants.map((t) => (
-            <option key={t.slug} value={t.slug}>
-              {t.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <UserActions me={me} />
+      {tenantPicker}
+      <form className="quick-search" role="search" onSubmit={quickSearch}>
+        <input
+          name="q"
+          type="search"
+          aria-label="Quick search"
+          placeholder="Search cases, observables, journal"
+        />
+      </form>
     </>
   )
 
   return (
-    <Shell actions={actions}>
-      <h1>{tenant.name}</h1>
-      <nav className="tabs">
-        <NavLink to={`/t/${tenant.slug}`} end>
-          Cases
-        </NavLink>
-        <NavLink to={`/t/${tenant.slug}/dashboard`}>Dashboard</NavLink>
-        <NavLink to={`/t/${tenant.slug}/triage`}>Triage</NavLink>
-        <NavLink to={`/t/${tenant.slug}/search`}>Search</NavLink>
-        {isAdmin && <NavLink to={`/t/${tenant.slug}/settings`}>Settings</NavLink>}
-      </nav>
+    <Shell
+      actions={<UserActions me={me} />}
+      rail={<NavRail slug={tenant.slug} isAdmin={isAdmin} />}
+      search={search}
+      inert={overlay}
+    >
+      <h1 className="tenant-name">{tenant.name}</h1>
       <Outlet key={tenant.slug} context={tenant} />
     </Shell>
   )

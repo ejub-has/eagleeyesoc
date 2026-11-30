@@ -1,8 +1,9 @@
-import { fireEvent, screen } from '@testing-library/react'
+import { fireEvent, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
 import App from './App'
 import type { Me } from './api/client'
+import { CASE, CONFIG, MEMBERS } from './cases/fixtures'
 import { json, mockApi, renderWithQuery } from './testing'
 
 const ME: Me = {
@@ -15,6 +16,7 @@ const ME: Me = {
     { slug: 'detect-respond', name: 'Detect and Respond', permissions: ['cases:read'] },
     { slug: 'insider-threat', name: 'Insider Threat', permissions: ['cases:read'] },
   ],
+  theme: 'system',
 }
 
 afterEach(() => {
@@ -97,6 +99,69 @@ test('tenant admins reach settings', async () => {
   expect(await screen.findByRole('heading', { name: 'API tokens' })).toBeInTheDocument()
   fireEvent.click(screen.getByRole('link', { name: 'Cases' }))
   expect(await screen.findByRole('heading', { name: 'Cases' })).toBeInTheDocument()
+})
+
+test('quick search opens the search page', async () => {
+  signedIn()
+  renderApp()
+  const box = await screen.findByRole<HTMLInputElement>('searchbox', { name: 'Quick search' })
+  fireEvent.change(box, { target: { value: 'evil.example' } })
+  fireEvent.submit(box.form!)
+  expect(await screen.findByRole('heading', { name: 'Search' })).toBeInTheDocument()
+  expect(screen.getByLabelText('Search terms')).toHaveValue('evil.example')
+})
+
+test('opens a case over the list and closes back to it', async () => {
+  mockApi({
+    'GET /api/me': () => json(ME),
+    'GET /api/tenants/detect-respond/config': () => json(CONFIG),
+    'GET /api/tenants/detect-respond/members': () => json(MEMBERS),
+    'GET /api/tenants/detect-respond/cases': () => json([CASE]),
+    'GET /api/tenants/detect-respond/cases/7': () => json(CASE),
+  })
+  renderApp()
+  fireEvent.click(await screen.findByRole('link', { name: 'Suspicious email' }))
+  const drawer = await screen.findByRole('dialog', { name: 'Case 7' })
+  expect(await within(drawer).findByRole('heading', { name: '#7 Suspicious email' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Cases', hidden: true })).toBeInTheDocument()
+
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Close case' }))
+  await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  expect(screen.getByRole('link', { name: 'Suspicious email' })).toBeInTheDocument()
+})
+
+test('a case opened from the dashboard keeps the dashboard underneath', async () => {
+  mockApi({
+    'GET /api/me': () => json(ME),
+    'GET /api/tenants/detect-respond/config': () => json(CONFIG),
+    'GET /api/tenants/detect-respond/members': () => json(MEMBERS),
+    'GET /api/tenants/detect-respond/cases/7': () => json(CASE),
+    'GET /api/tenants/detect-respond/clocks': () =>
+      json([{ ...CASE.clocks[0], status: 'pending', case_number: 7 }]),
+  })
+  renderApp('/t/detect-respond/dashboard')
+  fireEvent.click(await screen.findByRole('link', { name: '#7' }))
+  await screen.findByRole('dialog', { name: 'Case 7' })
+  expect(screen.getByRole('heading', { name: 'Dashboard', hidden: true })).toBeInTheDocument()
+  fireEvent.keyDown(document.body, { key: 'Escape' })
+  await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
+})
+
+test('a case reached by its URL opens linked cases over the cases list', async () => {
+  const merged = { ...CASE, merged_into: 9 }
+  mockApi({
+    'GET /api/me': () => json(ME),
+    'GET /api/tenants/detect-respond/config': () => json(CONFIG),
+    'GET /api/tenants/detect-respond/members': () => json(MEMBERS),
+    'GET /api/tenants/detect-respond/cases': () => json([CASE]),
+    'GET /api/tenants/detect-respond/cases/7': () => json(merged),
+    'GET /api/tenants/detect-respond/cases/9': () => json({ ...CASE, number: 9, title: 'Parent case' }),
+  })
+  renderApp('/t/detect-respond/cases/7')
+  fireEvent.click(await screen.findByRole('link', { name: '#9' }))
+  expect(await screen.findByRole('heading', { name: '#9 Parent case' })).toBeInTheDocument()
+  expect(screen.getAllByRole('dialog')).toHaveLength(1)
 })
 
 test('explains when the user has no tenants', async () => {

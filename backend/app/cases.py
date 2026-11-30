@@ -30,6 +30,7 @@ from app import (
     regulatory,
     sla,
     tasks,
+    workflows,
 )  # fmt: skip
 from app.attack import Tactic
 from app.auth import TenantContext, deny
@@ -101,6 +102,8 @@ class CaseSummary(BaseModel):
     created_at: datetime
     updated_at: datetime
     sla_status: sla.Status | None = None
+    sla_due_at: datetime | None = None
+    tags: list[str]
 
 
 class CaseFields(CaseSummary):
@@ -214,6 +217,7 @@ class CaseUpdate(BaseModel):
     regulated_data: list[Regulated] | None = None
     data_regions: list[Region] | None = None
     business_units: list[Label] | None = None
+    tags: list[Label] | None = None
     attack_techniques: list[Technique] | None = None
     attack_tactics: list[Tactic] | None = None
     custom: dict[str, Any] | None = None
@@ -316,8 +320,10 @@ def clocks(case: Case, config: TenantConfig, now: datetime) -> list[sla.SlaClock
 
 
 def summary(case: Case, config: TenantConfig, now: datetime) -> CaseSummary:
-    status = sla.worst(clocks(case, config, now))
-    return CaseSummary.model_validate(case).model_copy(update={"sla_status": status})
+    case_clocks = clocks(case, config, now)
+    return CaseSummary.model_validate(case).model_copy(
+        update={"sla_status": sla.worst(case_clocks), "sla_due_at": sla.next_due(case_clocks)}
+    )
 
 
 async def case_out(
@@ -338,14 +344,17 @@ async def case_out(
     now = datetime.now(UTC)
     case_clocks = clocks(case, config, now)
     return CaseOut(
-        **CaseFields.model_validate(case).model_dump(exclude={"sla_status"}),
+        **CaseFields.model_validate(case).model_dump(exclude={"sla_status", "sla_due_at"}),
         sla_status=sla.worst(case_clocks),
+        sla_due_at=sla.next_due(case_clocks),
         merged_into=merged_into,
         alerts=[AlertOut.model_validate(a) for a in alerts],
         assets=[AssetOut.model_validate(a) for a in assets],
         tasks=tasks.task_outs(await tasks.case_tasks(db, case.id)),
         sla=case_clocks,
-        observables=await observable_store.for_case(db, case, "restricted_case" in ctx.permissions),
+        observables=await observable_store.for_case(
+            db, case, "restricted_case" in ctx.permissions, now
+        ),
         evidence=await evidence.for_case(db, case),
         timeline=await journal.timeline(db, case),
         notes=await journal.notes(db, case),
@@ -409,6 +418,7 @@ async def create_case(
         regulated_data=[],
         data_regions=[],
         business_units=[],
+        tags=[],
         attack_techniques=[],
         attack_tactics=[],
         custom={},
@@ -490,6 +500,8 @@ async def ingest(
         {"case": number, "source": alert.source, "queued": queued}
         | ({"attack": mapped} if mapped else {}),
     )
+    if case is not None:
+        await workflows.on_alert(db, case, row, actor)
     return IntakeOut(
         alert_id=row.id, case_number=number, new_case=new_case, duplicate=False, queued=queued
     )
@@ -709,7 +721,7 @@ async def merge(
 COPIED_ON_SPLIT = (
     "category", "impact", "urgency", "severity", "priority", "override_justification", "team",
     "owner_id", "tlp", "pap", "restricted", "regulated_data", "data_regions", "business_units",
-    "attack_techniques", "attack_tactics", "custom", "detected_at",
+    "tags", "attack_techniques", "attack_tactics", "custom", "detected_at",
 )  # fmt: skip
 
 

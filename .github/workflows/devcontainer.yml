@@ -46,3 +46,7 @@ jobs:
         run: >-
           npx --yes "$DEVCONTAINER_CLI" exec --workspace-folder . bash -lc
           'terraform version && ~/.local/bin/uv --version'
+      - name: Claude Code is installed
+        run: >-
+          npx --yes "$DEVCONTAINER_CLI" exec --workspace-folder . bash -lc
+          'claude --version'

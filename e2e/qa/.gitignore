@@ -1,0 +1,3 @@
+# Specs the eagle-eye-qa agent writes during a run. Worthwhile ones move to e2e/tests/ in a PR.
+*
+!.gitignore

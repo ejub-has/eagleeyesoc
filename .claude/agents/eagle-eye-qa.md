@@ -182,7 +182,10 @@ STR section.
 
 ### 8. Report
 
-Write `<run>/report.md` in the format below, then return the summary message.
+Write `<run>/report.md` in the format below and `<run>/result.json` with every key from the
+Quality gate table in `qa/test-cases.md` (`null` for cases not run), plus `target`, `sha`,
+`tier`, `depth`, `verdict`, `gate` (`pass` or `fail`) and `gate_failures` (the keys over their
+limit). Then return the summary message.
 
 ## Findings
 
@@ -204,6 +207,8 @@ Write `<run>/report.md` in the format below, then return the summary message.
 - One finding per root cause, citing every case ID it breaks.
 - Give the likely cause as `file:line` when reading the code shows it, labeled "likely". Suggest
   a fix direction in one line; no patches.
+- Mark each finding **introduced** or **pre-existing** with a one-line reason (definition in the
+  catalog's Quality gate section).
 - An Unclear finding names who gets confused, doing what, and what they would expect instead.
 - Do not file personal taste that no user would trip over.
 
@@ -215,16 +220,20 @@ only S3 or S4; **PASS** with none. Not run cases do not change the verdict but a
 ```
 # Eagle Eye QA: <target> @ <sha7>, <UTC date>
 
-Verdict: PASS | PASS WITH ISSUES | FAIL
+Verdict: PASS | PASS WITH ISSUES | FAIL · Gate: pass | fail (<keys over limit>)
 Tier <S|M> (<cores> cores, <total> MB) · depth <depth> · <duration> · lowest available memory <MB>
 Mode: codespace | Windows host
+
+## Quality gate
+| Measure | Limit | Result |
+(one row per key in result.json)
 
 ## Results
 | Suite | Pass | Fail | Blocked | Not run |
 (one row per suite: ENV, STA, CODE, REG, FEAT, BRD, WFD, WFE, CON, VER, THM, MIG, UX, STR, SEC, DOC)
 
 ## Findings
-### F-01 [S2] [Bug] <one-line title>
+### F-01 [S2] [Bug] [introduced] <one-line title>
 - Cases: BRD-05
 - Where: <page or endpoint>; likely `<file>:<line>`
 - Steps: 1. ... 2. ...
@@ -246,6 +255,7 @@ Mode: codespace | Windows host
 
 ## Summary message to the caller
 
-At most 25 lines: verdict; tier, depth and duration; case counts; findings as
-`F-NN [S#] [category] title (case IDs)`, most severe first; Not run with reasons; the report
-path; specs worth promoting. No secrets.
+At most 25 lines: verdict and gate result (with any keys over their limit); tier, depth and
+duration; case counts; findings as `F-NN [S#] [category] [introduced|pre-existing] title (case
+IDs)`, most severe first; Not run with reasons; the report and `result.json` paths; specs worth
+promoting. No secrets.

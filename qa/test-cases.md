@@ -66,6 +66,29 @@ should refuse), one **persistence** check (reload and a second browser context),
 | `deploy/`, `infra/` | STA-07 only; kind and Azure stay with CI and the Infra workflow |
 | Docs only | DOC |
 
+## Quality gate (feature PRs)
+
+A feature PR opens only when the `standard` run's `result.json` meets every limit below.
+Dependency, docs and CI-only PRs skip the gate. `null` means the depth or impact map did not
+select the case; a `null` is never a pass for a case the impact map selected.
+
+| Measure (`result.json` key) | Source | Limit |
+| --- | --- | --- |
+| `regression_failures` | REG-01, REG-02, REG-03 (after the one rerun) | 0 |
+| `backend_coverage_pct` | REG-01 | 90 or more |
+| `feat_p1.pass` / `feat_p1.total` | P1 FEAT cases for the change | all pass, total at least 1 |
+| `findings_introduced.S1`, `.S2` | findings caused by the change | 0 |
+| `axe_serious_critical` | UX-04 on touched pages | 0 |
+| `console_errors`, `unexpected_http_errors` | UX-11 on touched pages | 0 |
+| `ingest_p95_ms`, `ingest_failed_rate` | STR-01 | under 1000, under 0.001 |
+| `workflow_runs_stuck`, `duplicate_steps` | STR-02 | 0 |
+| `case_view_p95_ms`, `search_p95_ms` | STR-03 | under 2000, under 3000 |
+| `container_restarts` | all STR cases | 0 |
+
+A finding counts as **introduced** when its likely cause is in code the diff changes or the
+behavior is new in the diff; otherwise it is **pre-existing**, still reported, and does not
+block the gate. Each finding states which and why in one line.
+
 ---
 
 ## ENV: preflight (every run)

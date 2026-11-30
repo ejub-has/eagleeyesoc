@@ -6,7 +6,7 @@
   "features": {
     // Its own Docker engine inside the codespace (no Docker Desktop or WSL on your PC).
     "ghcr.io/devcontainers/features/docker-in-docker:4": {},
-    "ghcr.io/devcontainers/features/node:1": { "version": "26" },
+    "ghcr.io/devcontainers/features/node:2": { "version": "26" },
     "ghcr.io/devcontainers/features/terraform:1": {},
     // Claude Code CLI plus its VS Code extension, so the eagle-eye-qa agent runs next to Docker.
     "ghcr.io/anthropics/devcontainer-features/claude-code:1.0": {}

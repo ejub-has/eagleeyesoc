@@ -18,6 +18,7 @@ ADMIN_PERMISSIONS = [
     "config:manage",
     "legal:manage",
     "tokens:manage",
+    "workflows:approve",
 ]
 
 
@@ -99,7 +100,7 @@ async def test_callback_creates_session_and_grants_from_groups(
         {
             "slug": "insider-threat",
             "name": "Insider Threat",
-            "permissions": ["cases:read", "cases:write", "restricted_case"],
+            "permissions": ["cases:read", "cases:write", "restricted_case", "workflows:approve"],
         },
     ]
     assert await audit_actions(owner, f"user:{me['id']}") == ["grants.synced", "auth.login"]
@@ -116,6 +117,19 @@ async def test_login_replaces_grants_with_current_groups(
     me = (await client.get("/api/me")).json()
     assert me["is_platform_admin"] is False
     assert [t["slug"] for t in me["tenants"]] == ["insider-threat"]
+
+
+async def test_theme_preference_follows_the_user(make_user: MakeUser) -> None:
+    user = await make_user({"detect-respond": ["analyst"]})
+    assert (await user.client.get("/api/me")).json()["theme"] == "system"
+
+    saved = await user.client.patch("/api/me/preferences", json={"theme": "dark"})
+    assert saved.status_code == 200
+    assert saved.json() == {"theme": "dark"}
+    assert (await user.client.get("/api/me")).json()["theme"] == "dark"
+
+    rejected = await user.client.patch("/api/me/preferences", json={"theme": "neon"})
+    assert rejected.status_code == 422
 
 
 async def test_failed_login_is_rejected_and_audited(

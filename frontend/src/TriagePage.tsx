@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link } from 'react-router'
 import { api, describeError, type QueuedAlert } from './api/client'
+import { useCaseState, useOpenCase } from './cases/caseNav'
 import { useTenant } from './tenant'
 
 type Decision = { alert: string; kind: 'promote'; into?: number } | { alert: string; kind: 'dismiss' }
@@ -10,7 +11,7 @@ export function TriagePage() {
   const { slug, permissions } = useTenant()
   const canDecide = permissions.includes('cases:write')
   const queryClient = useQueryClient()
-  const navigate = useNavigate()
+  const openCase = useOpenCase(slug)
 
   const alerts = useQuery({
     queryKey: ['triage', slug],
@@ -43,16 +44,19 @@ export function TriagePage() {
     },
     onSuccess: async (promoted) => {
       await queryClient.invalidateQueries({ queryKey: ['triage', slug] })
-      if (promoted?.new_case) navigate(`/t/${slug}/cases/${promoted.case_number}`)
+      if (promoted?.new_case) openCase(promoted.case_number)
     },
   })
 
   return (
     <section>
-      <h2>Triage</h2>
+      <div className="page-head">
+        <h2>Triage</h2>
+        {alerts.data && <span className="page-count">{alerts.data.length} waiting</span>}
+      </div>
       {alerts.isError && <p role="alert">{alerts.error.message}</p>}
       {decide.isError && <p role="alert">{decide.error.message}</p>}
-      {alerts.data?.length === 0 && <p>No alerts are waiting.</p>}
+      {alerts.data?.length === 0 && <p className="empty">No alerts are waiting.</p>}
       <ol className="triage">
         {alerts.data?.map((alert) => (
           <AlertItem
@@ -83,24 +87,25 @@ function AlertItem({
   onDecide: (decision: Decision, reason: string) => void
 }) {
   const [reason, setReason] = useState('')
+  const caseState = useCaseState()
   const ready = reason.trim() !== '' && !busy
   const label = `Reason for ${alert.title}`
 
   return (
-    <li>
+    <li className="card alert-card">
       <h3>{alert.title}</h3>
-      <p>
+      <p className="alert-meta">
         <span className="badge">{alert.source}</span>
         {alert.external_id && ` ${alert.external_id}`} | received {new Date(alert.received_at).toLocaleString()}
         {alert.template && ` | template ${alert.template}`}
       </p>
       {alert.matches.length > 0 && (
-        <div>
+        <div className="notice">
           <p>Possible duplicates (open cases sharing observables):</p>
           <ul>
             {alert.matches.map((m) => (
               <li key={m.case_number}>
-                <Link to={`/t/${slug}/cases/${m.case_number}`}>
+                <Link to={`/t/${slug}/cases/${m.case_number}`} state={caseState}>
                   #{m.case_number} {m.case_title}
                 </Link>{' '}
                 ({m.observables.join(', ')})
@@ -136,12 +141,18 @@ function AlertItem({
           />
           <button
             type="button"
+            className="primary"
             disabled={!ready}
             onClick={() => onDecide({ alert: alert.id, kind: 'promote' }, reason)}
           >
             Open case
           </button>
-          <button type="button" disabled={!ready} onClick={() => onDecide({ alert: alert.id, kind: 'dismiss' }, reason)}>
+          <button
+            type="button"
+            className="ghost"
+            disabled={!ready}
+            onClick={() => onDecide({ alert: alert.id, kind: 'dismiss' }, reason)}
+          >
             Dismiss
           </button>
         </div>

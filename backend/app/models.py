@@ -31,6 +31,7 @@ class User(Base):
     email: Mapped[str | None]
     display_name: Mapped[str]
     is_platform_admin: Mapped[bool] = mapped_column(server_default="false")
+    theme: Mapped[str] = mapped_column(server_default="system")
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     last_login_at: Mapped[datetime | None]
 
@@ -131,6 +132,7 @@ class Case(Base):
     business_units: Mapped[list[str]] = mapped_column(ARRAY(Text))
     attack_techniques: Mapped[list[str]] = mapped_column(ARRAY(Text))
     attack_tactics: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default="{}")
+    tags: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default="{}")
     custom: Mapped[dict[str, Any]] = mapped_column(JSONB)
     resolution: Mapped[str | None]
     merged_into_id: Mapped[UUID | None] = mapped_column(ForeignKey("cases.id"))
@@ -233,6 +235,12 @@ class Observable(Base):
     type: Mapped[str]
     value: Mapped[str]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    verdict: Mapped[str] = mapped_column(server_default="unknown")
+    confidence: Mapped[int | None]
+    verdict_expires_at: Mapped[datetime | None]
+    verdict_note: Mapped[str | None]
+    verdict_by: Mapped[str | None]
+    verdict_at: Mapped[datetime | None]
 
 
 class CaseObservable(Base):
@@ -429,3 +437,73 @@ class PirAction(Base):
     done_at: Mapped[datetime | None]
     created_by: Mapped[str]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class Workflow(Base):
+    __tablename__ = "workflows"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=func.gen_random_uuid())
+    tenant_id: Mapped[UUID] = mapped_column(ForeignKey("tenants.id"))
+    name: Mapped[str]
+    description: Mapped[str] = mapped_column(server_default="")
+    enabled: Mapped[bool] = mapped_column(server_default="true")
+    trigger: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    steps: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    created_by: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    updated_by: Mapped[str]
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class WorkflowRun(Base):
+    __tablename__ = "workflow_runs"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=func.gen_random_uuid())
+    tenant_id: Mapped[UUID] = mapped_column(ForeignKey("tenants.id"))
+    workflow_id: Mapped[UUID] = mapped_column(ForeignKey("workflows.id"))
+    workflow_name: Mapped[str]
+    case_id: Mapped[UUID] = mapped_column(ForeignKey("cases.id"))
+    alert_id: Mapped[UUID | None] = mapped_column(ForeignKey("alerts.id"))
+    status: Mapped[str]
+    context: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    started_by: Mapped[str]
+    started_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    finished_at: Mapped[datetime | None]
+
+
+class WorkflowStep(Base):
+    __tablename__ = "workflow_steps"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=func.gen_random_uuid())
+    tenant_id: Mapped[UUID] = mapped_column(ForeignKey("tenants.id"))
+    run_id: Mapped[UUID] = mapped_column(ForeignKey("workflow_runs.id"))
+    position: Mapped[int]
+    name: Mapped[str]
+    action: Mapped[str]
+    mode: Mapped[str]
+    on_error: Mapped[str]
+    inputs: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    status: Mapped[str]
+    output: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    error: Mapped[str | None]
+    decided_by: Mapped[str | None]
+    decided_at: Mapped[datetime | None]
+    decision_reason: Mapped[str | None]
+    started_at: Mapped[datetime | None]
+    finished_at: Mapped[datetime | None]
+
+
+class Connector(Base):
+    __tablename__ = "connectors"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=func.gen_random_uuid())
+    tenant_id: Mapped[UUID] = mapped_column(ForeignKey("tenants.id"))
+    key: Mapped[str]
+    kind: Mapped[str]
+    name: Mapped[str]
+    settings: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    secret: Mapped[str | None]  # Fernet ciphertext
+    secret_set_at: Mapped[datetime | None]
+    created_by: Mapped[str]
+    updated_by: Mapped[str]
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now())

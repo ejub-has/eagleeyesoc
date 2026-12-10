@@ -43,6 +43,12 @@ Personal GitHub accounts include 120 core-hours and 15 GB of codespace storage a
 - Stop the codespace (saves core-hours): Command Palette, **Codespaces: Stop Current Codespace**. Resume with **Codespaces: Connect to Codespace**; run the `up` command again.
 - Delete it when finished: github.com/codespaces, the codespace's menu, Delete. Unpushed work in it is lost.
 
+## Claude Code and the QA agent
+
+The dev container installs Claude Code and its VS Code extension. Sign in once per codespace: run `claude` in the terminal (or open the Claude Code panel) and follow the browser prompt. A rebuild clears the sign-in; to skip that, run `claude setup-token` and save the token as a Codespaces secret named `CLAUDE_CODE_OAUTH_TOKEN` (github.com, Settings, Codespaces).
+
+Test finished feature work with `@agent-eagle-eye-qa test PR #<n>, standard depth`. The agent stops your stack, runs its own copy (compose project `casemgr-qa`), then starts yours again; reports land in `qa/out/`. Test cases and the quality gate: `qa/test-cases.md`.
+
 ## Working on code
 
 The codespace is a full clone. Create a branch, commit and push as on your PC; Git uses your GitHub sign-in. Rebuild one service after a change with `docker compose -f deploy/compose.yaml up --build -d backend` (or `frontend`).

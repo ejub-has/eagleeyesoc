@@ -29,6 +29,8 @@ Access comes from IdP groups named `casemgr-<tenant>-<role>` (or `casemgr-platfo
 
 `deploy/load-samples.sh <token>` sends the sample CrowdStrike and Elastic alerts.
 
+`demo/load.sh` loads a synthetic demo dataset (100 cases, workflows, a triage queue) and `demo/replay.sh` fires live alerts; see `demo/README.md`.
+
 Alerts arrive through `POST /api/tenants/<tenant>/alerts` or `POST /api/tenants/<tenant>/webhooks/<source>?template=<key>`, using an API token with the `alerts:write` scope. Mail sent to `intake@example.test` becomes a case when the intake job runs:
 
 ```sh
